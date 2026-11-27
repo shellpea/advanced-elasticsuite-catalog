@@ -89,8 +89,6 @@ class AjaxResponse
      */
     public function execute(): Json
     {
-        $this->context->setValue('ajax', true, false);
-
         /** @var ListProduct $productList */
         $productList = $this->layout->getBlock($this->getProductListBlock());
         //Need to calculate page size
@@ -100,6 +98,8 @@ class AjaxResponse
             $this->layout->getBlock('catalogsearch.navigation.state')->toHtml();
         $productCollection = $productList->getLoadedProductCollection();
         $resultJson = $this->resultJsonFactory->create();
+        $resultJson->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0', true);
+        $resultJson->setHeader('Pragma', 'no-cache', true);
         $resultJson->setData([
             'productList' => $htmlContent,
             'listFilterOptions' => $this->layout->getBlock($this->getLeftNavBlock())->toHtml(),
