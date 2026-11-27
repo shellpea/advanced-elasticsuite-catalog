@@ -65,10 +65,10 @@ $datascope = $this->getFilter()->getRequestVar() . 'Filter';
                 }
 
                 // Tip to make html chars interpretable by the browser when the value is get from JS.
-                let placeholder = document.createElement('div');
+                let placeholder = document.createElement('textarea');
                 placeholder.innerHTML = this.searchLabel.replace('%s', examples.join(', '));
 
-                this.searchPlaceholder = placeholder.textContent;
+                this.searchPlaceholder = placeholder.value;
             },
             onSearchChange: function (event) {
                 let text = event.target.value;
@@ -141,7 +141,10 @@ $datascope = $this->getFilter()->getRequestVar() . 'Filter';
              * Search result message
              */
             getSearchResultMessage: function () {
-                return this.noSearchResultLabel.replace('%s', `'` + this.getFulltextSearch() + `'`)
+                const searchText = document.createElement('span');
+                searchText.textContent = `'` + this.getFulltextSearch() + `'`;
+
+                return this.noSearchResultLabel.replace('%s', searchText.innerHTML)
             },
 
             getFulltextSearch: function () {
