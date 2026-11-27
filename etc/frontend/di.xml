@@ -5,6 +5,10 @@
             name="shellpea_elasticsuite_add_catalog_toolbar_options"
             type="Shellpea\AdvancedElasticsuiteCatalog\Plugin\AddCatalogToolbarOptions"
         />
+        <plugin
+            name="shellpea_elasticsuite_expand_infinite_scroll_pages"
+            type="Shellpea\AdvancedElasticsuiteCatalog\Plugin\ExpandInfiniteScrollPages"
+        />
     </type>
     <type name="Smile\ElasticsuiteCatalog\Block\Navigation\Renderer\Slider">
         <plugin name="shellpea_elasticsuite_add_slider_toobar_options" type="Shellpea\AdvancedElasticsuiteCatalog\Plugin\AddSliderToolbarOptions"/>
