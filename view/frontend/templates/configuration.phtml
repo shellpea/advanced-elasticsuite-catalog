@@ -20,11 +20,28 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
 
 <script>
     document.addEventListener('alpine:init', () => {
+        const searchParamsWithoutIndexes = () => {
+            let search = window.location.search;
+            try {
+                search = decodeURI(search);
+            } catch (error) {
+                // malformed percent-encoding: keep the raw query string
+            }
+
+            return new URLSearchParams(search.replace(/\[(\d*)\]/g, ''));
+        };
+        const currentLocation = () => window.location.pathname + window.location.search;
+
         Alpine.store('category', {
             config: <?= $block->getJsonConfig() ?>,
-            urlParams: new URLSearchParams(decodeURI(window.location.search).replace(/\[(\d*)\]/g, '')),
+            urlParams: searchParamsWithoutIndexes(),
             isLoading: false,
             hasMoreItems: {},
+            requestController: null,
+            lastLocation: currentLocation(),
+            init() {
+                window.addEventListener('popstate', () => this.restoreFromHistory());
+            },
             get clearUrl() {
                 const { protocol, host, pathname, searchParams } = new URL(window.location.href);
                 const queryParam = searchParams.has('q') ? '?q=' + searchParams.get('q').toString() : '';
@@ -60,6 +77,7 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                 return this.config.infinite.active && this.config.items.curPage * this.config.items.pageSize >= this.config.items.size
             },
             get currentUrl() {
+                this.urlParams.toString();
                 return this.buildUrl(this.current_href, 'p', parseInt(this.config.items.curPage) + 1);
             },
             getSliderFilterValues () {
@@ -88,9 +106,57 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
             },
 
             getDecodedURLSearchParams() {
-                return new URLSearchParams(
-                    decodeURI(window.location.search).replace(/\[(\d*)\]/g, '')
-                );
+                return searchParamsWithoutIndexes();
+            },
+            pushLocation(url) {
+                history.pushState({}, document.title, url);
+                this.lastLocation = currentLocation();
+            },
+            restoreFromHistory() {
+                if (currentLocation() === this.lastLocation) {
+                    return;
+                }
+                this.lastLocation = currentLocation();
+
+                if (parseInt(new URL(window.location.href).searchParams.get('p') || '1', 10) > 1) {
+                    window.location.reload();
+                    return;
+                }
+
+                this.updateLayer(window.location.href, null, null, false);
+            },
+            beginRequest() {
+                if (this.requestController) {
+                    this.requestController.abort();
+                }
+                this.requestController = new AbortController();
+                this.isLoading = true;
+
+                return this.requestController;
+            },
+            endRequest(controller, error = null) {
+                if (error && error.name !== 'AbortError') {
+                    console.error(error);
+                }
+                if (this.requestController === controller) {
+                    this.requestController = null;
+                    this.isLoading = false;
+                }
+            },
+            executeInlineScripts(elements) {
+                elements.forEach(item => {
+                    item.querySelectorAll('script').forEach(oldScript => {
+                        const newScript = document.createElement('script');
+                        newScript.textContent = oldScript.textContent;
+                        document.head.appendChild(newScript);
+                        document.head.removeChild(newScript);
+                    });
+                });
+            },
+            insertProductItems(productList, items, replace) {
+                Alpine.mutateDom(() => replace ? productList.replaceChildren(...items) : productList.append(...items));
+                this.executeInlineScripts(items);
+                items.forEach(item => Alpine.initTree(item));
             },
             buildUrl(url, replaceParam, replaceValue) {
                 if (replaceParam) {
@@ -100,20 +166,24 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                 }
                 return url;
             },
-            async updateLayer(url, replaceParam, replaceValue) {
-                this.isLoading = true;
+            async updateLayer(url, replaceParam, replaceValue, pushState = true) {
+                const controller = this.beginRequest();
+                let failure = null;
                 try {
                     const updatedUrl = this.buildUrl(url, replaceParam, replaceValue);
-                    const result = await this.fetchLayerData(updatedUrl);
-                    await this.afterUpdateLayer(result, updatedUrl);
+                    const result = await this.fetchLayerData(updatedUrl, controller.signal);
+                    if (!controller.signal.aborted) {
+                        await this.afterUpdateLayer(result, updatedUrl, pushState);
+                    }
                 } catch (error) {
-                    console.error(error);
+                    failure = error;
                 } finally {
-                    this.isLoading = false;
+                    this.endRequest(controller, failure);
                 }
             },
-            async fetchLayerData(url) {
+            async fetchLayerData(url, signal = undefined) {
                 const response = await fetch(url, {
+                    signal,
                     headers: {
                         'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
                         'X-Requested-With': 'XMLHttpRequest',
@@ -129,12 +199,14 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                     throw new Error('Fetch failed');
                 }
             },
-            async afterUpdateLayer(response, updatedUrl) {
+            async afterUpdateLayer(response, updatedUrl, pushState = true) {
                 try {
                     updatedUrl = new URL(updatedUrl);
                     updatedUrl.searchParams.delete('_');
                     updatedUrl = updatedUrl.toString();
-                    history.pushState({}, document.title, updatedUrl);
+                    if (pushState) {
+                        this.pushLocation(updatedUrl);
+                    }
                     this.reload();
                     this.config.items.filterItems = response.filterItems;
                     this.config.items.activeFilter = response.activeFilter;
@@ -151,45 +223,48 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                         .querySelector('.filter-current');
                     const activeFilter = document.querySelector('.filter-current');
                     activeFilter.replaceWith(newActiveFilter);
-                    const newProductList = new DOMParser().parseFromString(response.productList, 'text/html')
-                        .querySelector('.products.wrapper').children;
+                    const newProductList = Array.from(new DOMParser().parseFromString(response.productList, 'text/html')
+                        .querySelector('.products.wrapper').children);
                     const productList = document.querySelector('.products.wrapper');
-                    productList.replaceChildren(...newProductList);
+                    this.insertProductItems(productList, newProductList, true);
                     await this.replaceSliderFilters(response);
-
-                    this.isLoading = false;
                 } catch (error) {
                     console.error(error);
-                } finally {
-                    this.isLoading = false;
                 }
             },
             async loadPage(url) {
-                this.isLoading = true;
+                const controller = this.beginRequest();
+                let failure = null;
                 try {
                     const updatedUrl = this.processPageUrl(url);
-                    const result = await this.fetchPageData(updatedUrl);
-                    await this.afterPageLoad(result, updatedUrl);
+                    const result = await this.fetchPageData(updatedUrl, controller.signal);
+                    if (!controller.signal.aborted) {
+                        await this.afterPageLoad(result, updatedUrl);
+                    }
                 } catch (error) {
-                    console.error(error);
+                    failure = error;
                 } finally {
-                    this.isLoading = false;
+                    this.endRequest(controller, failure);
                 }
             },
             async loadPageWithPager(url) {
-                this.isLoading = true;
+                const controller = this.beginRequest();
+                let failure = null;
                 try {
                     const updatedUrl = this.processPageUrl(url);
-                    const result = await this.fetchPageData(updatedUrl);
-                    await this.afterPageLoadPager(result, updatedUrl);
+                    const result = await this.fetchPageData(updatedUrl, controller.signal);
+                    if (!controller.signal.aborted) {
+                        await this.afterPageLoadPager(result, updatedUrl);
+                    }
                 } catch (error) {
-                    console.error(error);
+                    failure = error;
                 } finally {
-                    this.isLoading = false;
+                    this.endRequest(controller, failure);
                 }
             },
-            async fetchPageData(url) {
+            async fetchPageData(url, signal = undefined) {
                 const response = await fetch(url, {
+                    signal,
                     headers: {
                         'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
                         'X-Requested-With': 'XMLHttpRequest',
@@ -206,19 +281,15 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                 }
             },
             async afterPageLoad(response, url) {
-                this.isLoading = true;
                 try {
                     const newUrl = this.processPageUrl(url);
                     await this.updatePageState(newUrl, response);
                     await this.replaceProductList(response);
                 } catch (error) {
                     console.error(error);
-                } finally {
-                    this.isLoading = false;
                 }
             },
             async afterPageLoadPager(response, url) {
-                this.isLoading = true;
                 try {
                     const newUrl = this.processPageUrl(url);
                     await this.updatePageState(newUrl, response);
@@ -227,14 +298,12 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                     if (pagination) {
                         pagination.replaceWith(newPagination);
                     }
-                    const newProductList = new DOMParser().parseFromString(response.productList, 'text/html')
-                        .querySelector('.products.wrapper').children;
+                    const newProductList = Array.from(new DOMParser().parseFromString(response.productList, 'text/html')
+                        .querySelector('.products.wrapper').children);
                     const productList = document.querySelector('.products.wrapper');
-                    productList.replaceChildren(...newProductList);
+                    this.insertProductItems(productList, newProductList, true);
                 } catch (error) {
                     console.error(error);
-                } finally {
-                    this.isLoading = false;
                 }
             },
             processPageUrl(url) {
@@ -245,7 +314,7 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
             async updatePageState(newUrl, response) {
                 const updatedUrl = new URL(newUrl);
                 updatedUrl.searchParams.delete('_');
-                history.pushState({}, document.title, updatedUrl.toString());
+                this.pushLocation(updatedUrl.toString());
                 this.reload();
                 this.config.items.filterItems = response.filterItems;
                 this.config.items.activeFilter = response.activeFilter;
@@ -292,11 +361,11 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                 activeFilter.replaceWith(newActiveFilter);
             },
             async replaceProductList(response) {
-                const newProductList = new DOMParser().parseFromString(response.productList, 'text/html')
-                    .querySelector('.products.wrapper').children;
+                const newProductList = Array.from(new DOMParser().parseFromString(response.productList, 'text/html')
+                    .querySelector('.products.wrapper').children);
 
                 const productList = document.querySelector('.products.wrapper');
-                productList.append(...newProductList);
+                this.insertProductItems(productList, newProductList, false);
             },
 
         })
