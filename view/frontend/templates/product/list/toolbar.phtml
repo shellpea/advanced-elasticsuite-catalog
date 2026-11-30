@@ -31,18 +31,10 @@ $additionalOptions = ['page' => 'p'];
         return {
             options: <?= /* @noEscape */ $block->getWidgetOptionsJson($additionalOptions) ?>.productListToolbarForm || {},
             getUrlParams: function () {
-                let decode = window.decodeURIComponent,
-                    urlPaths = this.options.url.split('?'),
-                    urlParams = urlPaths[1] ? urlPaths[1].split('&') : [],
-                    params = {},
-                    parameters, i;
-
-                for (i = 0; i < urlParams.length; i++) {
-                    parameters = urlParams[i].split('=');
-                    params[decode(parameters[0])] = parameters[1] !== undefined ?
-                        decode(parameters[1].replace(/\+/g, '%20')) :
-                        '';
-                }
+                const params = {};
+                new URL(window.location.href).searchParams.forEach((value, key) => {
+                    params[key] = value;
+                });
 
                 return params;
             },
@@ -53,39 +45,36 @@ $additionalOptions = ['page' => 'p'];
                 return this.getUrlParams()[this.options.page] || 1;
             },
             changeUrl(paramName, paramValue, defaultValue) {
-                let urlPaths = this.options.url.split('?'),
-                    baseUrl = urlPaths[0],
-                    paramData = this.getUrlParams(),
-                    currentPage = this.getCurrentPage(),
-                    newPage;
+                const url = new URL(window.location.href);
+                const params = url.searchParams;
+                const currentPage = this.getCurrentPage();
 
                 /**
                  * calculates the page on which the first item of the current page will
                  * be with the new limit and sets that number as the new page
                  */
                 if (currentPage > 1 && paramName === this.options.limit) {
-                    newPage = Math.floor(this.getCurrentLimit() * (currentPage - 1) / paramValue) + 1;
+                    const newPage = Math.floor(this.getCurrentLimit() * (currentPage - 1) / paramValue) + 1;
 
                     if (newPage > 1) {
-                        paramData[this.options.page] = newPage;
+                        params.set(this.options.page, newPage);
                     } else {
-                        delete paramData[this.options.page];
+                        params.delete(this.options.page);
                     }
                 }
 
-                paramData[paramName] = paramValue;
+                params.set(paramName, paramValue);
 
                 if (this.options.post) {
-                    hyva.postForm({action: baseUrl, data: paramData});
-                } else {
-                    if (paramValue === defaultValue.toString()) {
-                        delete paramData[paramName];
-                    }
-                    paramData = Object.keys(paramData).length === 0
-                        ? ''
-                        : '?' + (new URLSearchParams(paramData));
-                    location.href = baseUrl + paramData
+                    hyva.postForm({action: url.origin + url.pathname, data: Object.fromEntries(params)});
+                    return;
                 }
+
+                if (paramValue === defaultValue.toString()) {
+                    params.delete(paramName);
+                }
+
+                location.href = url.toString();
             }
         }
     }
