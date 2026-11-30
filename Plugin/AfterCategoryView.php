@@ -6,9 +6,9 @@ namespace Shellpea\AdvancedElasticsuiteCatalog\Plugin;
 
 use Magento\Catalog\Controller\Category\View;
 use Magento\Framework\App\Request\Http as HttpRequest;
-use Magento\Framework\Controller\Result\Forward;
 use Magento\Framework\View\Result\Page;
 use Shellpea\AdvancedElasticsuiteCatalog\Model\AjaxResponse;
+use Shellpea\AdvancedElasticsuiteCatalog\Provider\Config;
 
 class AfterCategoryView
 {
@@ -23,32 +23,46 @@ class AfterCategoryView
     protected HttpRequest $request;
 
     /**
+     * @var Config
+     */
+    protected Config $config;
+
+    /**
      * @param AjaxResponse $ajaxResponse
      * @param HttpRequest  $request
+     * @param Config       $config
      */
     public function __construct(
         AjaxResponse $ajaxResponse,
-        HttpRequest $request
+        HttpRequest $request,
+        Config $config
     ) {
         $this->ajaxResponse = $ajaxResponse;
         $this->request = $request;
+        $this->config = $config;
     }
 
     /**
-     * @param View         $view
-     * @param Page|Forward $page
+     * Only category pages that rendered a product listing are turned into an AJAX layer response
+     *
+     * @param View  $view
+     * @param mixed $result
      *
      * @return mixed
      */
-    public function afterExecute(View $view, Page|Forward $page)
+    public function afterExecute(View $view, $result)
     {
-        if (!$this->request->isXmlHttpRequest()) {
-            return $page;
+        if (!$result instanceof Page
+            || !$this->request->isXmlHttpRequest()
+            || !$this->config->isValue(Config::GENERAL_ACTIVE)
+        ) {
+            return $result;
         }
 
-        return $this->ajaxResponse
+        $this->ajaxResponse
             ->setProductListBlock('category.products.list')
-            ->setLeftNavBlock('catalog.leftnav')
-            ->execute();
+            ->setLeftNavBlock('catalog.leftnav');
+
+        return $this->ajaxResponse->canRender() ? $this->ajaxResponse->execute() : $result;
     }
 }

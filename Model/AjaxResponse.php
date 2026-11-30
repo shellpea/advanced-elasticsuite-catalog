@@ -83,6 +83,19 @@ class AjaxResponse
     }
 
     /**
+     * Whether the current layout contains the listing blocks the AJAX response is built from
+     *
+     * @return bool
+     */
+    public function canRender(): bool
+    {
+        return $this->productListBlock !== null
+            && $this->leftNavBlock !== null
+            && $this->layout->getBlock($this->productListBlock) instanceof ListProduct
+            && (bool) $this->layout->getBlock($this->leftNavBlock);
+    }
+
+    /**
      * Execute
      *
      * @return Json
@@ -95,9 +108,9 @@ class AjaxResponse
         $productList = $this->layout->getBlock($this->getProductListBlock());
         //Need to calculate page size
         $htmlContent = $productList->toHtml();
-        $activeFilters = $this->layout->getBlock('catalog.navigation.state') ?
-            $this->layout->getBlock('catalog.navigation.state')->toHtml() :
-            $this->layout->getBlock('catalogsearch.navigation.state')->toHtml();
+        $stateBlock = $this->layout->getBlock('catalog.navigation.state')
+            ?: $this->layout->getBlock('catalogsearch.navigation.state');
+        $activeFilters = $stateBlock ? $stateBlock->toHtml() : '';
         $productCollection = $productList->getLoadedProductCollection();
         $resultJson = $this->resultJsonFactory->create();
         $resultJson->setData([
@@ -236,29 +249,41 @@ class AjaxResponse
     }
     private function processSwatchAttributeFilter(Attribute $filter, EavAttribute $attribute): array
     {
+        $optionIds = [];
+
+        foreach ($filter->getItems() as $index => $item) {
+            $ids = $this->swatchHelper->getOptionIds($attribute, $item->getLabel());
+
+            if (!empty($ids)) {
+                $optionIds[$index] = (string) reset($ids);
+            }
+        }
+
+        $swatches = $optionIds ? $this->swatchHelper->getSwatchesByOptionsId(array_values($optionIds)) : [];
         $items = [];
 
-        foreach ($filter->getItems() as $item) {
-            $resultOption = $this->getResultOption($item, $attribute);
-            $attributeOptionId = $this->swatchHelper->getOptionIds($attribute, $item['label']);
-
-            if (empty($attributeOptionId)) {
+        foreach ($filter->getItems() as $index => $item) {
+            if (!isset($optionIds[$index])) {
                 continue;
             }
 
-            $swatchData = $this->swatchHelper->getSwatchesByOptionsId($attributeOptionId);
-            $swatchThumbPath = $this->mediaHelper->getSwatchAttributeImage('swatch_thumb', $swatchData[$attributeOptionId[0]]['value']);
-            $swatchImagePath = $this->mediaHelper->getSwatchAttributeImage('swatch_image', $swatchData[$attributeOptionId[0]]['value']);
+            $optionId = $optionIds[$index];
+            $swatchValue = $swatches[$optionId]['value'] ?? null;
+
             $items[] = [
                 'label' => $item->getLabel(),
                 'count' => $item->getCount(),
                 'url' => $item->getUrl(),
                 'is_selected' => $item->getIsSelected(),
-                'option_id' => $attributeOptionId[0],
-                'option' => $resultOption,
-                'swatch' => $swatchData,
-                'swatch_thumb' => $swatchThumbPath,
-                'swatch_image' => $swatchImagePath
+                'option_id' => $optionId,
+                'option' => $this->getResultOption($item, $attribute),
+                'swatch' => isset($swatches[$optionId]) ? [$optionId => $swatches[$optionId]] : [],
+                'swatch_thumb' => $swatchValue !== null
+                    ? $this->mediaHelper->getSwatchAttributeImage('swatch_thumb', $swatchValue)
+                    : null,
+                'swatch_image' => $swatchValue !== null
+                    ? $this->mediaHelper->getSwatchAttributeImage('swatch_image', $swatchValue)
+                    : null,
             ];
         }
 
