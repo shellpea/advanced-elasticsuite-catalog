@@ -113,7 +113,9 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                 }
             },
             async fetchLayerData(url) {
-                const response = await fetch(url, {
+                const fetchUrl = new URL(url, window.location.href);
+                fetchUrl.searchParams.set('_', Date.now());
+                const response = await fetch(fetchUrl.toString(), {
                     headers: {
                         'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
                         'X-Requested-With': 'XMLHttpRequest',
@@ -189,7 +191,9 @@ $isEnableInfinite = $storeConfig->getStoreConfig('smile_advanced_elasticsuite_ca
                 }
             },
             async fetchPageData(url) {
-                const response = await fetch(url, {
+                const fetchUrl = new URL(url, window.location.href);
+                fetchUrl.searchParams.set('_', Date.now());
+                const response = await fetch(fetchUrl.toString(), {
                     headers: {
                         'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
                         'X-Requested-With': 'XMLHttpRequest',
