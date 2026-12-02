@@ -14,6 +14,7 @@ use Shellpea\AdvancedElasticsuiteCatalog\Provider\Config;
 use Smile\ElasticsuiteSwatches\Helper\Swatches;
 use Magento\Swatches\Helper\Media;
 use Shellpea\AdvancedElasticsuiteCatalog\Model\AjaxResponse;
+use Shellpea\AdvancedElasticsuiteCatalog\Plugin\ExpandInfiniteScrollPages;
 
 /**
  * Class AdvancedCatalog
@@ -220,7 +221,9 @@ class AdvancedCatalog extends Template
      */
     protected function getPageSize(): int
     {
-        return (int) $this->getProductList()->getPageSize();
+        $collection = $this->getProductList();
+
+        return (int) ($collection->getFlag(ExpandInfiniteScrollPages::FLAG_PAGE_SIZE) ?: $collection->getPageSize());
     }
 
     /**
@@ -230,6 +233,8 @@ class AdvancedCatalog extends Template
      */
     protected function getCurPage(): int
     {
-        return (int) $this->getProductList()->getCurPage();
+        $collection = $this->getProductList();
+
+        return (int) ($collection->getFlag(ExpandInfiniteScrollPages::FLAG_PAGE) ?: $collection->getCurPage());
     }
 }

@@ -30,11 +30,6 @@ $hideRatingSummary = (bool) $block->getData('hide_rating_summary');
 $hideDetails = (bool) $block->getData('hideDetails');
 
 $productCollection = $block->getLoadedProductCollection();
-$actionName = $block->getRequest()->getFullActionName();
-
-if ($actionName == 'catalogsearch_result_index') {
-    $productCollection = $block->getSearchCollection();
-}
 
 ?>
 
@@ -63,13 +58,6 @@ if ($actionName == 'catalogsearch_result_index') {
         <div class="products wrapper mode-<?= $viewMode ?> products-<?= $viewMode ?>">
             <div x-data="initProductCard()"
                 class="mx-auto pt-4 pb-12 grid gap-4 grid-cols-1 <?= $viewMode === 'grid' ? 'sm:grid-cols-2 xl:grid-cols-3' : '' ?>">
-                <?php if (($actionName === 'catalog_category_view' || $actionName === 'catalogsearch_result_index') && $productCollection->getCurPage() > 1 && !$block->getRequest()->isAjax()): ?>
-                    <?php $productsFromPrevPages = $actionName === 'catalog_category_view' ? $block->getProductsFromPrevPages() : $block->getProductsFromPrevPagesSearch(); ?>
-                    <?php foreach ($productsFromPrevPages as $product): ?>
-                        <?= $productListItemViewModel->getItemHtml($product, $block, $viewMode, $templateType, $imageDisplayArea, $showDescription) ?>
-                    <?php endforeach; ?>
-                <?php endif ?>
-
                 <?php /** @var \Magento\Catalog\Model\Product $product */?>
                 <?php foreach ($productCollection as $product): ?>
                     <?= $productListItemViewModel->getItemHtml($product, $block, $viewMode, $templateType, $imageDisplayArea, $showDescription) ?>
