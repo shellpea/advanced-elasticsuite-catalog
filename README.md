@@ -1,6 +1,6 @@
 # Magento 2 Advanced ElasticSuite Catalog
 
-[Made by Shellpea](https://shellpea.com/)
+Built and maintained by [Shellpea](https://shellpea.com) — Magento 2 & Hyvä development agency.
 
 Magento 2 module enhancing ElasticSuite Catalog for Hyvä Theme.
 Adds AJAX-based layered navigation, infinite scroll, and dynamic pagination — all without page reloads.
